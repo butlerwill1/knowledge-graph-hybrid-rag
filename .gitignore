@@ -10,6 +10,8 @@
 knowledge/
 exports/
 output/
+cleaned-samples/
+cleaned-with-images/
 
 # Python bytecode and caches
 __pycache__/

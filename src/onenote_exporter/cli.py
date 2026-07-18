@@ -11,6 +11,13 @@ from onenote_exporter.graph_client import GraphClient
 from onenote_exporter.logging_utils import configure_logging
 
 
+def positive_int(value: str) -> int:
+    parsed = int(value)
+    if parsed < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return parsed
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         description="Export Microsoft OneNote notebooks into a portable markdown archive."
@@ -28,6 +35,26 @@ def build_parser() -> argparse.ArgumentParser:
         "--overwrite",
         action="store_true",
         help="Overwrite existing exported files.",
+    )
+    parser.add_argument(
+        "--notebook",
+        help="Export only the notebook with this exact name.",
+    )
+    parser.add_argument(
+        "--max-pages",
+        type=positive_int,
+        help="Export at most this many pages.",
+    )
+    parser.add_argument(
+        "--workers",
+        type=positive_int,
+        default=1,
+        help="Number of pages to export concurrently (default: 1).",
+    )
+    parser.add_argument(
+        "--resume",
+        action="store_true",
+        help="Skip pages whose Markdown and metadata files already exist.",
     )
     return parser
 
@@ -52,7 +79,12 @@ def main() -> int:
     )
 
     try:
-        summary = exporter.export()
+        summary = exporter.export(
+            notebook_name=args.notebook,
+            max_pages=args.max_pages,
+            workers=args.workers,
+            resume=args.resume,
+        )
     except Exception:
         logging.getLogger(__name__).exception("Export failed.")
         return 1

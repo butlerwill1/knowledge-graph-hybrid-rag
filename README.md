@@ -71,7 +71,12 @@ Configuration is loaded from environment variables and optionally a local `.env`
 | `ONENOTE_EXPORTER_LOG_LEVEL` | No | `INFO` | Logging level |
 | `ONENOTE_EXPORTER_TIMEOUT_SECONDS` | No | `60` | HTTP timeout |
 | `ONENOTE_EXPORTER_MAX_RETRIES` | No | `5` | Retry count for throttling and transient failures |
+| `ONENOTE_EXPORTER_MIN_REQUEST_INTERVAL_SECONDS` | No | `10` | Minimum delay between Graph requests; the default stays below OneNote's per-user hourly limit |
 | `ONENOTE_EXPORTER_OVERWRITE` | No | `false` | Replace existing export files |
+
+Exports are written as a normal folder tree containing Markdown pages, metadata JSON,
+and downloaded attachments. The resulting folder can be uploaded or synchronised to
+Google Drive without running the OneNote download again.
 
 ## Architecture
 

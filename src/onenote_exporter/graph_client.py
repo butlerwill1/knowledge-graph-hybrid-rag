@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import time
 from collections.abc import Callable, Iterator
+from threading import Lock, local
 from typing import Any
 from urllib.parse import urljoin
 
@@ -17,6 +18,10 @@ LOGGER = logging.getLogger(__name__)
 class GraphApiError(RuntimeError):
     """Raised when the Microsoft Graph API returns an unrecoverable error."""
 
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.status_code = status_code
+
 
 class GraphClient:
     def __init__(
@@ -27,13 +32,12 @@ class GraphClient:
     ) -> None:
         self._config = config
         self._token_provider = token_provider
-        self._session = session or requests.Session()
-        self._session.headers.update(
-            {
-                "User-Agent": config.user_agent,
-                "Accept": "application/json",
-            }
-        )
+        self._session = session
+        self._thread_local = local()
+        self._rate_limit_lock = Lock()
+        self._last_request_at = 0.0
+        if self._session is not None:
+            self._configure_session(self._session)
 
     def list_notebooks(self) -> list[dict[str, Any]]:
         return list(self.iter_collection("/me/onenote/notebooks"))
@@ -119,8 +123,9 @@ class GraphClient:
         if accept:
             headers["Accept"] = accept
 
-        for attempt in range(1, self._config.max_retries + 1):
-            response = self._session.request(
+        for attempt in range(self._config.max_retries + 1):
+            self._wait_for_request_slot()
+            response = self._session_for_request().request(
                 method=method,
                 url=url,
                 headers=headers,
@@ -132,21 +137,59 @@ class GraphClient:
                 return response
 
             if response.status_code in {429, 500, 502, 503, 504}:
+                if attempt >= self._config.max_retries:
+                    break
                 delay = self._retry_delay_seconds(response, attempt)
                 LOGGER.warning(
                     "Graph request failed with %s for %s. Retrying in %.1fs (%s/%s).",
                     response.status_code,
                     url,
                     delay,
-                    attempt,
+                    attempt + 1,
                     self._config.max_retries,
                 )
                 time.sleep(delay)
                 continue
 
-            raise GraphApiError(self._format_error(response))
+            raise GraphApiError(
+                self._format_error(response),
+                status_code=response.status_code,
+            )
 
-        raise GraphApiError(f"Graph request exhausted retries: {method} {url}")
+        raise GraphApiError(
+            f"Graph request exhausted retries: {method} {url}",
+            status_code=response.status_code,
+        )
+
+    def _session_for_request(self) -> requests.Session:
+        if self._session is not None:
+            return self._session
+
+        session = getattr(self._thread_local, "session", None)
+        if session is None:
+            session = requests.Session()
+            self._configure_session(session)
+            self._thread_local.session = session
+        return session
+
+    def _configure_session(self, session: requests.Session) -> None:
+        session.headers.update(
+            {
+                "User-Agent": self._config.user_agent,
+                "Accept": "application/json",
+            }
+        )
+
+    def _wait_for_request_slot(self) -> None:
+        interval = self._config.min_request_interval_seconds
+        if interval <= 0:
+            return
+
+        with self._rate_limit_lock:
+            delay = self._last_request_at + interval - time.monotonic()
+            if delay > 0:
+                time.sleep(delay)
+            self._last_request_at = time.monotonic()
 
     def _resolve_url(self, path_or_url: str) -> str:
         if path_or_url.startswith("http://") or path_or_url.startswith("https://"):

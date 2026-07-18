@@ -7,7 +7,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 
-DEFAULT_SCOPES = ("Notes.Read", "User.Read", "offline_access")
+DEFAULT_SCOPES = ("Notes.Read", "User.Read")
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -27,6 +27,7 @@ class ExportConfig:
     log_level: str = "INFO"
     timeout_seconds: int = 60
     max_retries: int = 5
+    min_request_interval_seconds: float = 10.0
     overwrite: bool = False
     user_agent: str = "onenote-knowledge-exporter/0.1.0"
     scopes: tuple[str, ...] = DEFAULT_SCOPES
@@ -58,6 +59,9 @@ class ExportConfig:
             log_level=os.getenv("ONENOTE_EXPORTER_LOG_LEVEL", "INFO").upper(),
             timeout_seconds=int(os.getenv("ONENOTE_EXPORTER_TIMEOUT_SECONDS", "60")),
             max_retries=int(os.getenv("ONENOTE_EXPORTER_MAX_RETRIES", "5")),
+            min_request_interval_seconds=float(
+                os.getenv("ONENOTE_EXPORTER_MIN_REQUEST_INTERVAL_SECONDS", "10")
+            ),
             overwrite=_env_bool("ONENOTE_EXPORTER_OVERWRITE", False),
         )
 

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -8,7 +9,7 @@ from typing import Any
 from onenote_exporter.asset_downloader import AssetDownloader
 from onenote_exporter.extractor import OneNoteExtractor
 from onenote_exporter.filesystem import ExportPathPlanner
-from onenote_exporter.graph_client import GraphClient
+from onenote_exporter.graph_client import GraphApiError, GraphClient
 from onenote_exporter.html_parser import OneNoteHtmlParser
 from onenote_exporter.markdown_converter import MarkdownConverter
 from onenote_exporter.models import NotebookNode, PageNode, SectionGroupNode, SectionNode
@@ -34,23 +35,71 @@ class OneNoteKnowledgeExporter:
         self._markdown_converter = MarkdownConverter()
         self._writer = ExportWriter(overwrite=overwrite)
 
-    def export(self) -> dict[str, int]:
-        notebooks = self._extractor.extract()
+    def export(
+        self,
+        *,
+        notebook_name: str | None = None,
+        max_pages: int | None = None,
+        workers: int = 1,
+        resume: bool = False,
+    ) -> dict[str, int]:
+        notebooks = self._extractor.extract(
+            notebook_name=notebook_name,
+            max_pages=max_pages,
+        )
         page_locations = self._path_planner.assign_paths(notebooks)
         pages = list(self._iter_pages(notebooks))
         link_index = self._markdown_converter.build_link_index(page_locations, pages)
+        pending_pages = [page for page in pages if not resume or not self._is_exported(page)]
 
-        exported_assets = 0
-        for page in pages:
-            exported_assets += self._export_page(page, link_index)
+        if resume:
+            LOGGER.info(
+                "Resuming export with %s of %s pages remaining.",
+                len(pending_pages),
+                len(pages),
+            )
 
+        if workers == 1:
+            results = [
+                self._export_page_safely(page, link_index) for page in pending_pages
+            ]
+        else:
+            with ThreadPoolExecutor(max_workers=workers) as executor:
+                results = list(
+                    executor.map(
+                        lambda page: self._export_page_safely(page, link_index),
+                        pending_pages,
+                    )
+                )
+
+        exported_assets = sum(assets for assets, _ in results)
+        failed_pages = sum(failed for _, failed in results)
         summary = {
             "notebooks": len(notebooks),
             "pages": len(pages),
             "assets": exported_assets,
+            "failed_pages": failed_pages,
         }
         LOGGER.info("Export complete: %s", summary)
         return summary
+
+    def _export_page_safely(
+        self,
+        page: PageNode,
+        link_index: dict[str, Path],
+    ) -> tuple[int, int]:
+        try:
+            return self._export_page(page, link_index), 0
+        except GraphApiError as exc:
+            if exc.status_code != 404:
+                raise
+            LOGGER.warning(
+                "Skipping unavailable page '%s' (%s): %s",
+                page.title,
+                page.id,
+                exc,
+            )
+            return 0, 1
 
     def _export_page(self, page: PageNode, link_index: dict[str, Path]) -> int:
         html = self._graph_client.get_page_content(page.id)
@@ -77,6 +126,15 @@ class OneNoteKnowledgeExporter:
             page.output_markdown_path,
         )
         return len(downloaded_assets)
+
+    @staticmethod
+    def _is_exported(page: PageNode) -> bool:
+        return bool(
+            page.output_markdown_path
+            and page.output_metadata_path
+            and page.output_markdown_path.exists()
+            and page.output_metadata_path.exists()
+        )
 
     def _build_metadata(self, page: PageNode) -> dict[str, Any]:
         return {

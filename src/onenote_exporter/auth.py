@@ -46,7 +46,7 @@ class GraphAuthenticator:
         if "user_code" not in flow:
             raise AuthenticationError(f"Device code flow could not be initiated: {flow}")
 
-        print(flow["message"])
+        print(flow["message"], flush=True)
         result = app.acquire_token_by_device_flow(flow)
         self._save_cache()
 
