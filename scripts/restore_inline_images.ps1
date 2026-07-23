@@ -1,11 +1,11 @@
 param(
     [string]$SourceRoot = "knowledge\Personal (Web)",
     [string]$CleanedRoot = "cleaned-samples\Personal (Web)",
-    [string]$OutputRoot = "cleaned-with-images\Personal (Web)"
+    [string]$OutputRoot = "cleaned-with-images\Personal (Web)",
+    [string[]]$Sections = @("Culture", "Philosophy", "Psychology", "Career")
 )
 
 $ErrorActionPreference = "Stop"
-$sections = @("Culture", "Philosophy", "Psychology")
 
 function Get-FileHashValue {
     param([string]$Path)
@@ -66,7 +66,7 @@ function Get-CleanCaption {
     return $caption -replace '[<>]', ''
 }
 
-foreach ($section in $sections) {
+foreach ($section in $Sections) {
     $sourceSection = Join-Path $SourceRoot $section
     $cleanedSection = Join-Path $CleanedRoot $section
     $outputSection = Join-Path $OutputRoot $section
