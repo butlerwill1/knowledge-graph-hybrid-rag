@@ -14,6 +14,7 @@ from notion_uploader.client import NotionClient
 IMAGE_PATTERN = re.compile(r"^!\[(?P<alt>.*?)]\((?:<(?P<angled>[^>]+)>|(?P<plain>[^)]+))\)\s*$")
 HEADING_PATTERN = re.compile(r"^(#{1,3})\s+(.+)$")
 NUMBERED_PATTERN = re.compile(r"^\d+[.)]\s+(.+)$")
+TODO_PATTERN = re.compile(r"^[-*+]\s+\[(?P<checked>[ xX])]\s+(.+)$")
 BULLET_PATTERN = re.compile(r"^[-*+]\s+(.+)$")
 LINK_PATTERN = re.compile(r"\[([^]]+)]\((https?://[^)]+)\)")
 INLINE_PATTERN = re.compile(r"(`[^`]+`|\*\*[^*]+\*\*|(?<!\*)\*[^*]+\*(?!\*)|\[[^]]+]\(https?://[^)]+\))")
@@ -95,6 +96,16 @@ class MarkdownToNotion:
                 level = len(heading_match.group(1))
                 result.extend(self._text_blocks(f"heading_{level}", heading_match.group(2)))
                 continue
+            todo_match = TODO_PATTERN.match(stripped)
+            if todo_match:
+                flush_paragraph()
+                result.extend(
+                    self._todo_blocks(
+                        todo_match.group(2),
+                        checked=todo_match.group("checked").casefold() == "x",
+                    )
+                )
+                continue
             bullet_match = BULLET_PATTERN.match(stripped)
             if bullet_match:
                 flush_paragraph()
@@ -127,6 +138,20 @@ class MarkdownToNotion:
                 "object": "block",
                 "type": block_type,
                 block_type: {"rich_text": self._rich_text(chunk)},
+            }
+            for chunk in chunks
+        ]
+
+    def _todo_blocks(self, text: str, *, checked: bool) -> list[dict[str, Any]]:
+        chunks = [text[index : index + 1900] for index in range(0, len(text), 1900)] or [""]
+        return [
+            {
+                "object": "block",
+                "type": "to_do",
+                "to_do": {
+                    "rich_text": self._rich_text(chunk),
+                    "checked": checked,
+                },
             }
             for chunk in chunks
         ]

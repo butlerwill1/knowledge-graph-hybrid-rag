@@ -30,6 +30,21 @@ def test_markdown_parser_preserves_image_position_and_formatting(tmp_path: Path)
     assert items[3]["type"] == "bulleted_list_item"
 
 
+def test_markdown_parser_converts_checklists_to_notion_todos(tmp_path: Path):
+    note = tmp_path / "London.md"
+    note.write_text(
+        "# London\n\n- [ ] Visit a museum\n- [x] Booked activity\n",
+        encoding="utf-8",
+    )
+
+    items = MarkdownToNotion(tmp_path).parse(note)
+
+    assert items[0]["type"] == "to_do"
+    assert items[0]["to_do"]["checked"] is False
+    assert items[1]["type"] == "to_do"
+    assert items[1]["to_do"]["checked"] is True
+
+
 def test_plan_is_idempotent_when_manifest_fingerprint_matches(tmp_path: Path):
     note = tmp_path / "Note.md"
     note.write_text("# Note\n\nContent\n", encoding="utf-8")
