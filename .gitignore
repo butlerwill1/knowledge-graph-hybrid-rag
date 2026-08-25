@@ -15,3 +15,11 @@ vector_store/
 dist/
 build/
 .pytest_cache/
+.cache/
+knowledge/
+exports/
+output/
+cleaned-samples/
+cleaned-with-images/
+chatgpt-download/
+*.notion-state.json

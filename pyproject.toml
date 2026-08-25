@@ -5,10 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "knowledge-graph-hybrid-rag"
 version = "0.1.0"
-description = "MVP PDF-to-knowledge-graph query engine with grounded retrieval."
+description = "Local-first knowledge engine with curated graph RAG and source-preserving archive ingestion."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
+  "beautifulsoup4>=4.12.3,<5",
   "fastapi>=0.115.0",
   "neo4j>=5.23.0",
   "openai>=1.40.0",
@@ -20,16 +21,30 @@ dependencies = [
   "spacy>=3.8.0",
   "SQLAlchemy>=2.0.36",
   "alembic>=1.14.0",
+  "Markdown>=3.7,<4",
+  "markdownify>=0.13.1,<0.14",
+  "msal>=1.31.1,<2",
   "typer>=0.15.0",
   "PyYAML>=6.0.2",
+  "requests>=2.32.3,<3",
 ]
 
 [project.scripts]
 kg-pipeline = "app.pipeline_v2.cli:app"
+kg-ingest-onenote = "app.ingest.onenote.cli:main"
+kg-ingest-chatgpt = "app.ingest.chatgpt.cli:main"
+kg-index-chatgpt = "app.ingest.chatgpt.index_cli:main"
+kg-vault = "app.vault.cli:main"
+kg-notion-sync = "app.integrations.notion.cli:main"
+onenote-export = "app.ingest.onenote.cli:main"
+chatgpt-export = "app.ingest.chatgpt.cli:main"
+chatgpt-index = "app.ingest.chatgpt.index_cli:main"
+knowledge-vault = "app.vault.cli:main"
+notion-upload = "app.integrations.notion.cli:main"
 
 [project.optional-dependencies]
 dev = [
-  "pytest>=8.2.0",
+  "pytest>=8.3.2,<9",
   "ruff>=0.12.0",
 ]
 

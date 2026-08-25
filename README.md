@@ -1,6 +1,6 @@
 # Knowledge Graph Hybrid RAG
 
-This repository turns text-based PDFs and UTF-8 text files into a searchable, evidence-grounded knowledge graph and combines graph retrieval with lightweight vector retrieval. The current v2 pipeline stages raw extraction in SQLite, applies explicit quality gates, and publishes only curated records into an isolated Neo4j v2 graph. The original direct-write v1 pipeline remains available temporarily for compatibility.
+This repository is a local-first knowledge engine. It ingests PDFs, UTF-8 text, OneNote notebooks and ChatGPT account exports; preserves the archive as portable Markdown; and combines lexical, vector and graph retrieval with evidence-grounded answers. The current v2 pipeline stages raw extraction in SQLite, applies explicit quality gates, and publishes only curated records into an isolated Neo4j v2 graph. The original direct-write v1 pipeline remains available temporarily for compatibility.
 
 The implementation currently has two extraction paths:
 
@@ -90,6 +90,10 @@ flowchart LR
 | [`app`](app/README.md) | Application package, configuration, and FastAPI composition. |
 | [`app/api`](app/api/README.md) | HTTP routes for health, ingestion, and querying. |
 | [`app/ingest`](app/ingest/README.md) | Parsing, chunking, and end-to-end ingestion orchestration. |
+| [`app/ingest/onenote`](app/ingest/onenote) | Microsoft Graph extraction and portable OneNote Markdown archive generation. |
+| [`app/ingest/chatgpt`](app/ingest/chatgpt) | Loss-preserving ChatGPT export conversion and SQLite FTS5 indexing. |
+| [`app/vault`](app/vault) | Safe construction and auditing of the local Obsidian knowledge vault. |
+| [`app/integrations/notion`](app/integrations/notion) | Idempotent Markdown-to-Notion synchronisation. |
 | [`app/extract`](app/extract/README.md) | Deterministic and LLM-assisted graph extraction. |
 | [`app/graph`](app/graph/README.md) | Graph-store interface, Neo4j adapter, and in-memory adapter. |
 | [`app/retrieve`](app/retrieve/README.md) | File-backed vector search and graph-aware retrieval. |
@@ -104,7 +108,7 @@ flowchart LR
 
 ## Requirements
 
-- Python 3.11 or newer.
+- Python 3.12 or newer.
 - Docker Desktop for the included Neo4j Compose service, or a separately managed Neo4j instance.
 - The spaCy `en_core_web_sm` model.
 - An OpenRouter API key only when LLM extraction is enabled.
@@ -114,7 +118,7 @@ flowchart LR
 Create and activate a virtual environment:
 
 ```powershell
-py -3.11 -m venv .venv
+py -3.13 -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
 python -m pip install -e ".[dev]"
@@ -132,6 +136,26 @@ Set `OPENROUTER_API_KEY` in `.env` if LLM extraction is required. To use only th
 ```dotenv
 ENABLE_LLM_EXTRACTION=false
 ```
+
+## Personal knowledge archive
+
+The knowledge engine also supports personal archive ingestion without sending its source material to a hosted service:
+
+- OneNote is exported through Microsoft Graph into Markdown, metadata and local assets.
+- ChatGPT account exports become one loss-preserving Markdown record per conversation, with assets retained separately.
+- A SQLite FTS5 index supports fast, explainable lexical retrieval over ChatGPT prompts and responses.
+- The Obsidian vault builder places `ChatGPT` and each human-owned knowledge area at the vault root, while preserving user edits during refreshes.
+- The Notion integration remains opt-in and defaults to a dry run.
+
+```powershell
+kg-ingest-onenote --output-dir knowledge
+kg-ingest-chatgpt C:\path\to\chatgpt-export --output-dir knowledge\ChatGPT
+kg-index-chatgpt build C:\path\to\chatgpt-export --silver-dir knowledge\ChatGPT --output knowledge\index\chatgpt.sqlite --overwrite
+kg-vault build
+kg-notion-sync C:\path\to\markdown
+```
+
+The legacy command names (`onenote-export`, `chatgpt-export`, `chatgpt-index`, `knowledge-vault` and `notion-upload`) remain available. See the [archive-ingestion guide](docs/ingestion/README.md), [ChatGPT index guide](docs/ingestion/chatgpt/chatgpt-index-guide.md), and [Notion integration guide](docs/integrations/notion.md) for details.
 
 ## Start Neo4j
 
