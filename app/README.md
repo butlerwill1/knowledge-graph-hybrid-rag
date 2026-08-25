@@ -9,9 +9,9 @@ The `app` package contains the running FastAPI service and all ingestion, extrac
 1. Load the shared settings from `config.py`.
 2. Select either `InMemoryGraphStore` or `Neo4jGraphStore` from `GRAPH_BACKEND`.
 3. Load the file-backed vector store.
-4. Construct the ingestion pipeline, retrieval engine, and answer service.
+4. Construct the v1 ingestion pipeline, v2 staging/curation pipeline, retrieval engine, and answer service.
 5. Attach those services to `app.state` for the API routes.
-6. Close the graph store when FastAPI shuts down.
+6. Close the graph and staging stores when FastAPI shuts down.
 
 Importing `app.main` creates the application-level `app` object used by Uvicorn.
 
@@ -27,6 +27,8 @@ Importing `app.main` creates the application-level `app` object used by Uvicorn.
 | [`answer`](answer/README.md) | Evidence-based response assembly. |
 | [`models`](models/README.md) | Pydantic data contracts shared across packages. |
 | [`eval`](eval/README.md) | Evaluation helpers. |
+| [`pipeline_v2`](pipeline_v2/README.md) | Durable staging, curation, review, and publication. |
+| [`taxonomies`](taxonomies/README.md) | Versioned controlled relation profiles. |
 
 ## Top-Level Files
 

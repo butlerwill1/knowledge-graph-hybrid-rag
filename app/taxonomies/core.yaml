@@ -1,0 +1,85 @@
+profile: core
+version: "1.0.0"
+relations:
+  - id: RELATED_TO
+    description: A deliberately broad association used only when no stronger relation is supported.
+    aliases: [related, relates_to, associated_with, co_occurs_with]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed
+  - id: PART_OF
+    description: The source is a constituent of the target.
+    aliases: [part_of, belongs_to, component_of]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed
+    inverse: HAS_PART
+  - id: HAS_PART
+    description: The source contains the target as a constituent.
+    aliases: [has_part, contains]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed
+    inverse: PART_OF
+  - id: INSTANCE_OF
+    description: The source is an instance of the target class or concept.
+    aliases: [instance_of, is_a, type_of]
+    source_types: ["*"]
+    target_types: [Concept, Class]
+    direction: directed
+  - id: LOCATED_IN
+    description: The source is geographically or physically located in the target.
+    aliases: [located_in, based_in, lives_in]
+    source_types: [Person, Organisation, Organization, Facility, Object, Agent]
+    target_types: [Location, Facility, Environment]
+    direction: directed
+  - id: CREATED_BY
+    description: The source was created or authored by the target.
+    aliases: [created_by, authored_by, written_by, developed_by]
+    source_types: [Work, Product, System, Model, Method]
+    target_types: [Person, Organisation, Organization, Team]
+    direction: directed
+  - id: USES
+    description: The source explicitly uses the target.
+    aliases: [uses, use, utilizes, utilises, applies]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed
+  - id: PRODUCES
+    description: The source produces the target as an output.
+    aliases: [produces, generates, creates, outputs]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed
+  - id: CAUSES
+    description: The source is explicitly stated to cause the target.
+    aliases: [causes, leads_to, results_in]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed
+  - id: SUPPORTS
+    description: The source provides evidence or logical support for the target.
+    aliases: [supports, corroborates]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed
+  - id: CONTRADICTS
+    description: The source explicitly conflicts with the target.
+    aliases: [contradicts, conflicts_with, refutes]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: symmetric
+    symmetric: true
+  - id: WORKS_AT
+    description: A person or agent works for an organisation.
+    aliases: [works_at, employed_by, employee_of]
+    source_types: [Person, Agent]
+    target_types: [Organisation, Organization]
+    direction: directed
+  - id: SPOUSE_OF
+    description: The source and target are spouses.
+    aliases: [spouse, spouse_of, has_wife, has_husband, married_to]
+    source_types: [Person, Agent, Character]
+    target_types: [Person, Agent, Character]
+    direction: symmetric
+    symmetric: true

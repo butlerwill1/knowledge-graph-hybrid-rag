@@ -1,0 +1,15 @@
+profile: simulation
+version: "1.0.0"
+relations:
+  - id: HAS_ROLE
+    description: A simulated or fictional agent has the stated role.
+    aliases: [has_role, role, acts_as]
+    source_types: [Agent, Character, Person]
+    target_types: [Role, Occupation, Concept]
+    direction: directed
+  - id: KNOWS
+    description: A simulated or fictional agent is stated to know another agent.
+    aliases: [knows, acquainted_with]
+    source_types: [Agent, Character, Person]
+    target_types: [Agent, Character, Person]
+    direction: directed

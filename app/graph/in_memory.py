@@ -19,6 +19,7 @@ class InMemoryGraphStore:
         self.claims: dict[str, ClaimRecord] = {}
         self.edges: dict[str, GraphEdge] = {}
         self.entity_claim_index: dict[str, list[str]] = defaultdict(list)
+        self.v2_payloads: dict[str, dict] = {}
 
     def ensure_schema(self) -> None:
         """Perform no work because dictionary storage has no schema."""
@@ -72,7 +73,12 @@ class InMemoryGraphStore:
             for entity in self.entities.values()
             if lowered in entity.canonical_name.lower() or entity.canonical_name.lower() in lowered
         ]
-        return matches[:limit]
+        for payload in self.v2_payloads.values():
+            for item in payload.get("entities", []):
+                aliases = item.get("aliases", [])
+                if lowered in item["canonical_name"].lower() or any(lowered in alias.lower() for alias in aliases):
+                    matches.append(EntityRecord.model_validate(item))
+        return list({item.id: item for item in matches}.values())[:limit]
 
     def claims_for_entities(self, entity_ids: list[str], limit: int = 10) -> list[ClaimRecord]:
         """Expand entity IDs to unique ABOUT claims."""
@@ -81,7 +87,47 @@ class InMemoryGraphStore:
         for entity_id in entity_ids:
             claim_ids.extend(self.entity_claim_index.get(entity_id, []))
         unique_ids = list(dict.fromkeys(claim_ids))
-        return [self.claims[claim_id] for claim_id in unique_ids[:limit] if claim_id in self.claims]
+        claims = [self.claims[claim_id] for claim_id in unique_ids if claim_id in self.claims]
+        for payload in self.v2_payloads.values():
+            subject_links = payload.get("claim_subjects", [])
+            allowed_claim_ids = {link["claim_id"] for link in subject_links if link["entity_id"] in entity_ids}
+            claims.extend(
+                ClaimRecord.model_validate(item)
+                for item in payload.get("claims", [])
+                if item["id"] in allowed_claim_ids
+            )
+        return list({item.id: item for item in claims}.values())[:limit]
+
+    def publish_v2(self, payload: dict) -> None:
+        """Retain the latest idempotent graph-space/run payload for tests."""
+
+        self.v2_payloads[payload["run"]["id"]] = payload
+
+    def assertions_for_entities(self, entity_ids: list[str], limit: int = 10) -> list[str]:
+        """Render curated assertions with supporting claim, page, and context."""
+
+        facts: list[str] = []
+        seen: set[str] = set()
+        for payload in self.v2_payloads.values():
+            entities = {item["id"]: item["canonical_name"] for item in payload.get("entities", [])}
+            claims = {item["id"]: item for item in payload.get("claims", [])}
+            contexts = {item["id"]: item for item in payload.get("contexts", [])}
+            claim_contexts = {item["claim_id"]: item["context_id"] for item in payload.get("claim_contexts", [])}
+            for link in payload.get("assertion_links", []):
+                if not ({link["source_id"], link["target_id"]} & set(entity_ids)):
+                    continue
+                claim = claims[link["claim_id"]]
+                context = contexts.get(claim_contexts.get(claim["id"]), {})
+                fact = (
+                    f"{entities[link['source_id']]} {link['relation_type_id']} {entities[link['target_id']]} "
+                    f"(page {claim['page']}, {context.get('world_scope', 'UNKNOWN')}): {claim['text']}"
+                )
+                if fact not in seen:
+                    seen.add(fact)
+                    facts.append(fact)
+                if len(facts) >= limit:
+                    return facts
+        return facts
 
     def close(self) -> None:
         """Perform no work because there are no external resources."""

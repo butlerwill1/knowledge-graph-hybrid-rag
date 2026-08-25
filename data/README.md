@@ -1,6 +1,6 @@
 # Local Data
 
-This directory contains source documents and generated runtime data. JSON, JSONL, and PDF files are ignored by Git, while these README files document the expected layout.
+This directory contains source documents and generated runtime data. JSON, JSONL, SQLite, and PDF files are ignored by Git, while these README files document the expected layout.
 
 | Path | Contents |
 | --- | --- |
@@ -10,6 +10,7 @@ This directory contains source documents and generated runtime data. JSON, JSONL
 | [`llm_test_runs`](llm_test_runs/README.md) | Manual LLM extraction experiments and checkpointed test runs. |
 | `vector_store.json` | Chunk records and local hashed token vectors. |
 | `llm_usage.jsonl` | One usage and cost record per successful LLM extraction call. |
+| `pipeline.db` | Authoritative v2 runs, source versions, candidates, review decisions, costs, and outbox events. |
 
 ## Data Ownership
 

@@ -1,15 +1,39 @@
 # Knowledge Graph Hybrid RAG
 
-This repository is a working prototype for turning text-based PDFs into a searchable knowledge graph and combining graph retrieval with lightweight vector retrieval. It exposes ingestion and query operations through FastAPI, stores graph records in Neo4j or memory, and stores chunk vectors in a local JSON file.
+This repository turns text-based PDFs and UTF-8 text files into a searchable, evidence-grounded knowledge graph and combines graph retrieval with lightweight vector retrieval. The current v2 pipeline stages raw extraction in SQLite, applies explicit quality gates, and publishes only curated records into an isolated Neo4j v2 graph. The original direct-write v1 pipeline remains available temporarily for compatibility.
 
 The implementation currently has two extraction paths:
 
 - A deterministic spaCy path for named entities, sentence-level claims, and dependency-based relations.
 - An optional OpenRouter LLM path for structured entities, standalone claims, semantic relations, reference resolution, and source-work separation.
 
-This is still an MVP. The graph is persistent and inspectable, but global entity canonicalisation, OCR, production embeddings, robust LLM retry handling, and generated answer synthesis are not complete.
+This is still an MVP. Canonical entities, relation taxonomies, run accounting, review queues, retries, and deterministic local embeddings are implemented. OCR, fuzzy auto-merging, production semantic embeddings, a browser review UI, and generated answer synthesis remain future work.
 
-## Current Process
+## V2 Curated Process
+
+```mermaid
+flowchart TD
+    Source["PDF or UTF-8 text"] --> Register["Register source checksum and graph space"]
+    Register --> Parse["Parse pages and detect scans"]
+    Parse -->|"fewer than 50 visible characters"| OCR["NEEDS_OCR - no extraction"]
+    Parse --> Chunk["Stable page-scoped chunks"]
+    Chunk --> Extractors["spaCy and optional OpenRouter extraction"]
+    Extractors --> SQLite["SQLite raw candidates and per-call cost"]
+    SQLite --> Evidence["Exact evidence and offset validation"]
+    Evidence --> Resolve["Canonical entity and alias resolution"]
+    Resolve --> Taxonomy["Controlled relation taxonomy mapping"]
+    Taxonomy --> Context["World scope and assertion mode"]
+    Context --> Verify["Rule gate and targeted optional LLM verifier"]
+    Verify -->|"supported and confident"| Outbox["Transactional publication outbox"]
+    Verify -->|"ambiguous"| Review["CLI/API review queue"]
+    Verify -->|"unsupported"| Reject["Rejected with reason"]
+    Review --> Outbox
+    Outbox --> Neo4j["Neo4j schema_version 2 graph"]
+```
+
+SQLite is the authoritative store for pipeline state and review history. Neo4j is the curated read model. Raw candidates are never written directly to Neo4j.
+
+## V1 Compatibility Process
 
 ```mermaid
 flowchart TD
@@ -72,6 +96,9 @@ flowchart LR
 | [`app/answer`](app/answer/README.md) | Evidence-to-response assembly. |
 | [`app/models`](app/models/README.md) | Shared Pydantic records and API schemas. |
 | [`app/eval`](app/eval/README.md) | Early evaluation helpers. |
+| [`app/pipeline_v2`](app/pipeline_v2/README.md) | Durable staging, curation, review, and publication. |
+| [`app/taxonomies`](app/taxonomies/README.md) | Versioned controlled relation profiles. |
+| [`migrations`](migrations/README.md) | Alembic schema migrations for SQLite staging. |
 | [`data`](data/README.md) | Local source files, generated JSON, vectors, test runs, and LLM usage logs. |
 | [`tests`](tests/README.md) | Smoke and extraction-behaviour tests. |
 
@@ -145,6 +172,34 @@ The API is available at `http://127.0.0.1:8000`, with generated OpenAPI document
 | `GET` | `/health` | Returns a basic process health response. It does not currently probe Neo4j or OpenRouter. |
 | `POST` | `/ingest/pdf` | Saves and ingests an uploaded PDF or text file. |
 | `POST` | `/query` | Runs vector retrieval, entity lookup, claim expansion, and response assembly. |
+| `POST` | `/v2/ingestion-runs` | Creates a durable run and optionally processes it synchronously. |
+| `GET` | `/v2/ingestion-runs/{run_id}` | Returns stage, candidate, review, and cost totals. |
+| `POST` | `/v2/ingestion-runs/{run_id}/retry` | Resumes the first incomplete stage. |
+| `GET` | `/v2/review-items` | Lists open or resolved review items. |
+| `POST` | `/v2/review-decisions` | Audits a review decision and republishes accepted data. |
+
+`POST /ingest/pdf` now returns `Deprecation`, `Sunset`, and successor-version headers. It still uses the direct-write v1 path.
+
+Create and process a v2 run:
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8000/v2/ingestion-runs `
+  -F "file=@C:\path\to\paper.pdf" `
+  -F "graph_name=research" `
+  -F "process=true" `
+  -F "use_llm=true"
+```
+
+The equivalent local CLI commands are:
+
+```powershell
+kg-pipeline ingest C:\path\to\paper.pdf --graph research --process
+kg-pipeline run <run-id>
+kg-pipeline worker --once
+kg-pipeline review-list --run-id <run-id>
+kg-pipeline retry <run-id>
+kg-pipeline publish <run-id>
+```
 
 Ingest a PDF:
 
@@ -194,7 +249,7 @@ The LLM extractor runs only when `ENABLE_LLM_EXTRACTION=true` and an API key is 
 - Rejects unresolved entity names, non-standalone claims, invalid references, and malformed relations.
 - Logs token usage, actual provider cost when returned, model, response ID, and validation counts per chunk.
 
-LLM output is not globally canonicalised. Identical names extracted from different chunks currently become separate entity nodes because each record receives a new ID.
+The v1 output is not globally canonicalised. V2 separates source mentions from `CanonicalEntity` records, automatically links exact canonical names and aliases with compatible types, and sends ambiguous type conflicts to review. Fuzzy matches are not auto-merged.
 
 ## Storage
 
@@ -205,10 +260,31 @@ LLM output is not globally canonicalised. Identical names extracted from differe
 | Extracted records | `data/extracted/<document-id>.json` | Combined deterministic and LLM chunks, entities, claims, and edges. |
 | Chunk vectors | `data/vector_store.json` | File-backed 256-dimensional hashed token vectors. This is not an external vector database. |
 | LLM usage | `data/llm_usage.jsonl` | One provider usage and cost row per successful LLM chunk call. |
+| V2 staging | `data/pipeline.db` | Authoritative runs, source versions, chunks, candidates, decisions, outbox events, and per-call USD costs. |
 | Manual LLM runs | `data/llm_test_runs` | Experimental outputs; these are not imported into Neo4j automatically. |
 | Graph data | Neo4j data directory or Docker `neo4j_data` volume | Not stored in this repository when Neo4j is used. |
 
 All JSON and JSONL output is ignored by Git. The data remains local unless deliberately exported elsewhere.
+
+The v2 Neo4j model uses `GraphSpace`, `SourceDocument`, `SourceVersion`, `SourceSegment`, `SourceChunk`, `EvidenceSpan`, `CanonicalEntity`, `Claim`, `Assertion`, `RelationType`, `Context`, and `ExtractionRun`. V1 labels are left untouched. Every v2 node carries `schema_version: 2`, and graph-owned records carry `graph_id`.
+
+Visualise curated assertions in Neo4j Browser:
+
+```cypher
+MATCH p=(s:CanonicalEntity)<-[:SUBJECT]-(a:Assertion)-[:OBJECT]->(o:CanonicalEntity)
+MATCH (a)-[:USES_RELATION]->(r:RelationType)
+RETURN p, r
+LIMIT 75;
+```
+
+Inspect claims with evidence and semantic context:
+
+```cypher
+MATCH (c:Claim {schema_version: 2})-[:EVIDENCED_BY]->(e:EvidenceSpan),
+      (c)-[:IN_CONTEXT]->(x:Context)
+RETURN c.text, e.text, e.page, x.world_scope, x.assertion_mode, c.verification
+LIMIT 100;
+```
 
 ## Useful Cypher Queries
 
@@ -283,6 +359,15 @@ ORDER BY duplicates DESC;
 | `LLM_COST_CURRENCY` | Currency label for local estimates. Actual OpenRouter cost is copied from its response. |
 | `OPENROUTER_HTTP_REFERER` | Optional application URL sent to OpenRouter as `HTTP-Referer`. |
 | `OPENROUTER_TITLE` | Optional application title sent to OpenRouter. |
+| `PIPELINE_DATABASE_URL` | SQLAlchemy URL for authoritative v2 staging; defaults to `sqlite:///data/pipeline.db`. |
+| `V2_DEFAULT_GRAPH` | Default logical graph-space name. |
+| `V2_TAXONOMY_PROFILES` | Comma-separated controlled relation profiles. |
+| `V2_SCAN_TEXT_THRESHOLD` | Non-whitespace characters below which a PDF page is marked `NEEDS_OCR`. |
+| `V2_AUTO_PUBLISH_CONFIDENCE` | Minimum confidence for automatic publication. |
+| `ENABLE_LLM_VERIFICATION` | Enables the targeted second-pass semantic verifier. |
+| `LLM_VERIFIER_MODEL` | Optional model used only for semantic verification. |
+| `LLM_REQUEST_TIMEOUT_SECONDS` | Provider request timeout. |
+| `LLM_MAX_ATTEMPTS` | Maximum provider attempts with backoff. |
 
 ## Tests
 
@@ -290,17 +375,16 @@ ORDER BY duplicates DESC;
 python -m pytest -q
 ```
 
-The current suite covers basic retrieval, disabled LLM behaviour, translation from structured extraction into graph records, OpenRouter request construction and cost logging, and vague-reference validation.
+The suite covers v1 retrieval/extraction behaviour plus v2 taxonomy mapping, type guards, exact evidence offsets, SQLite staging, quarantine, idempotent stage resume, publication, and deterministic embeddings.
 
 ## Current Limitations
 
-- PDF parsing uses the embedded text layer only. Scanned or image-only PDFs require OCR or a vision pipeline before this parser can extract useful text.
+- PDF parsing uses the embedded text layer only. V2 detects likely scanned pages and marks them `NEEDS_OCR`, but does not run OCR yet.
 - Chunking is paragraph-oriented but long PDF text blocks can still produce chunks larger than the nominal target.
-- Entity IDs are generated per extraction. There is no graph-wide alias or canonical entity layer yet.
-- The LLM ingestion loop does not yet provide production-grade retry, backoff, or resumable checkpoint handling.
-- The local vector implementation uses Python's built-in `hash()`. Hash randomisation means persisted vectors are not guaranteed to remain compatible across Python process restarts.
+- V2 exact name/alias resolution is global within a graph space, but fuzzy candidates require review and no embedding-based resolver is implemented yet.
+- Provider calls have bounded timeout/retry behaviour and per-chunk checkpoints, but there is no distributed queue; the worker uses local SQLite leases.
 - Vector search is a hashed bag-of-words baseline, not a semantic embedding model or dedicated vector database.
-- Entity graph search is substring-based and does not currently search aliases or embeddings.
+- Entity graph search is substring-based; v2 searches aliases, but neither v1 nor v2 uses entity embeddings.
 - `GroundedAnswerService` assembles an evidence-based draft string; it does not yet call an answer-generation model.
 - Experimental JSON files in `data/llm_test_runs` are not imported into Neo4j automatically.
 - Evaluation currently measures only the unsupported-answer rate.

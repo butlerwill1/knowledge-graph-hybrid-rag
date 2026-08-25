@@ -7,6 +7,9 @@ venv/
 *.pdf
 *.json
 *.jsonl
+*.db
+*.db-shm
+*.db-wal
 vector_store/
 *.egg-info/
 dist/

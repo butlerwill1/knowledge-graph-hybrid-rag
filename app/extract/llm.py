@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import re
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, Callable
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
@@ -155,7 +155,7 @@ _FORMER_LATTER_REFERENCE = re.compile(
 class LLMExtractor:
     """Call an OpenAI-compatible model and translate validated output to graph records."""
 
-    def __init__(self, settings: Settings) -> None:
+    def __init__(self, settings: Settings, usage_callback: Callable[[dict[str, Any]], None] | None = None) -> None:
         """Configure the provider client when LLM extraction is ready."""
 
         self.settings = settings
@@ -164,6 +164,7 @@ class LLMExtractor:
         self.max_chunks = settings.llm_extraction_max_chunks
         self.extractor_name = "openrouter" if "openrouter.ai" in settings.llm_base_url else "openai"
         self.client: Any | None = None
+        self.usage_callback = usage_callback
 
         # A missing key disables paid extraction without preventing deterministic ingestion.
         if not self.enabled:
@@ -184,6 +185,8 @@ class LLMExtractor:
             api_key=settings.llm_api_key,
             base_url=settings.llm_base_url,
             default_headers=default_headers or None,
+            timeout=settings.llm_request_timeout_seconds,
+            max_retries=max(0, settings.llm_max_attempts - 1),
         )
 
     def extract(self, chunks: list[ChunkRecord]) -> tuple[list[EntityRecord], list[ClaimRecord], list[GraphEdge]]:
@@ -462,6 +465,8 @@ class LLMExtractor:
         }
         with self.settings.llm_usage_log_path.open("a", encoding="utf-8") as file:
             file.write(json.dumps(row, sort_keys=True) + "\n")
+        if self.usage_callback is not None:
+            self.usage_callback(row)
 
     def _to_records(
         self,
@@ -539,7 +544,9 @@ class LLMExtractor:
                 page=chunk.page,
                 confidence=item.confidence,
                 extractor=self.extractor_name,
-                source_text=item.evidence or chunk.text,
+                # An omitted evidence span must remain visible to the v2 quality
+                # gate instead of being disguised as support by the whole chunk.
+                source_text=item.evidence,
             )
             claims.append(claim)
             edges.append(
@@ -569,6 +576,20 @@ class LLMExtractor:
                         source_id=claim.id,
                         target_id=entity.id,
                         relation="ABOUT",
+                        document_id=chunk.document_id,
+                        chunk_id=chunk.id,
+                        page=chunk.page,
+                        confidence=min(claim.confidence, entity.confidence),
+                        extractor=self.extractor_name,
+                    )
+                )
+            for entity_name in sorted(mentioned_names - subject_names - source_work_names):
+                entity = get_or_create_entity(name=entity_name, evidence=item.evidence, confidence=item.confidence)
+                edges.append(
+                    GraphEdge(
+                        source_id=claim.id,
+                        target_id=entity.id,
+                        relation="MENTIONED_IN",
                         document_id=chunk.document_id,
                         chunk_id=chunk.id,
                         page=chunk.page,

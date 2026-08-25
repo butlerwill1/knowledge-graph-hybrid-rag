@@ -36,7 +36,9 @@ class RetrievalEngine:
         # chunk search may not rank highly enough on its own.
         graph_facts: list[str] = []
         entity_hits = self.graph_store.search_entities(request.question, limit=3)
-        related_claims = self.graph_store.claims_for_entities([entity.id for entity in entity_hits], limit=request.top_k)
+        related_claims = self.graph_store.claims_for_entities(
+            [entity.id for entity in entity_hits], limit=request.top_k
+        )
         for claim in related_claims:
             evidence.append(
                 EvidenceSnippet(
@@ -49,6 +51,10 @@ class RetrievalEngine:
                 )
             )
             graph_facts.append(f"{claim.id}: {claim.text}")
+        graph_facts.extend(
+            self.graph_store.assertions_for_entities([entity.id for entity in entity_hits], limit=request.top_k)
+        )
+        graph_facts = list(dict.fromkeys(graph_facts))[: request.top_k]
 
         # Scores come from different systems: cosine similarity for chunks and
         # extractor confidence for claims. Sorting is a baseline, not calibration.

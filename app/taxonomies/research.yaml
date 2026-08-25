@@ -1,0 +1,39 @@
+profile: research
+version: "1.0.0"
+relations:
+  - id: PROPOSES
+    description: The source explicitly introduces or proposes the target.
+    aliases: [proposes, presents, introduces]
+    source_types: [Person, Organisation, Organization, Work]
+    target_types: [Method, Model, System, Concept, Framework, Approach]
+    direction: directed
+  - id: EVALUATES
+    description: The source experimentally or analytically evaluates the target.
+    aliases: [evaluates, tests, examines, studies]
+    source_types: [Work, Study, Experiment, Person, Organisation, Organization]
+    target_types: [Method, Model, System, Concept, Dataset, Agent]
+    direction: directed
+  - id: OUTPERFORMS
+    description: The source is reported to perform better than the target on a stated measure.
+    aliases: [outperforms, surpasses, exceeds]
+    source_types: [Method, Model, System, Agent]
+    target_types: [Method, Model, System, Agent, Baseline]
+    direction: directed
+  - id: TRAINS_ON
+    description: The source is trained using the target data.
+    aliases: [trains_on, trained_on, finetuned_on, fine_tuned_on]
+    source_types: [Model, System, Agent]
+    target_types: [Dataset, Data, Corpus]
+    direction: directed
+  - id: APPLIES_TO
+    description: A method, model, or result is explicitly applied to a target domain.
+    aliases: [applies_to, used_for, targets]
+    source_types: [Method, Model, System, Finding, Concept]
+    target_types: [Task, Domain, Dataset, Problem, Concept]
+    direction: directed
+  - id: REQUIRES
+    description: The source explicitly depends on the target as a requirement.
+    aliases: [requires, depends_on, needs]
+    source_types: ["*"]
+    target_types: ["*"]
+    direction: directed

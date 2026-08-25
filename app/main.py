@@ -10,6 +10,8 @@ from app.config import settings
 from app.graph.in_memory import InMemoryGraphStore
 from app.graph.neo4j_store import Neo4jGraphStore
 from app.ingest.pipeline import IngestionPipeline
+from app.pipeline_v2.db import PipelineDatabase
+from app.pipeline_v2.service import CurationPipeline
 from app.retrieve.engine import RetrievalEngine
 from app.retrieve.vector_store import FileVectorStore
 
@@ -33,6 +35,9 @@ def create_app() -> FastAPI:
     ingestion_pipeline = IngestionPipeline(settings=settings, graph_store=graph_store, vector_store=vector_store)
     retrieval_engine = RetrievalEngine(graph_store=graph_store, vector_store=vector_store)
     answer_service = GroundedAnswerService()
+    pipeline_database = PipelineDatabase(settings.pipeline_database_url)
+    pipeline_database.initialise()
+    curation_pipeline = CurationPipeline(settings, pipeline_database, graph_store)
 
     # Routes retrieve these shared services from app.state instead of creating
     # new database clients or stores for every request.
@@ -42,6 +47,8 @@ def create_app() -> FastAPI:
     app.state.ingestion_pipeline = ingestion_pipeline
     app.state.retrieval_engine = retrieval_engine
     app.state.answer_service = answer_service
+    app.state.pipeline_database = pipeline_database
+    app.state.curation_pipeline = curation_pipeline
     app.include_router(router)
 
     @app.on_event("shutdown")
@@ -49,6 +56,7 @@ def create_app() -> FastAPI:
         """Release graph-driver resources during application shutdown."""
 
         graph_store.close()
+        pipeline_database.close()
 
     return app
 

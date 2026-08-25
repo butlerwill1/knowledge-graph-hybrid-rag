@@ -11,6 +11,7 @@ This package defines the graph-store boundary and provides Neo4j and in-memory i
 - Chunk lookup by ID.
 - Entity search by query text.
 - Claim expansion from entity IDs.
+- Idempotent v2 payload publication and assertion traversal.
 - Resource cleanup.
 
 The ingestion and retrieval packages depend on this protocol rather than a specific database.
@@ -35,7 +36,7 @@ Neo4j persistence lives in the configured DBMS data directory. When `docker-comp
 
 This backend is useful for tests and short development sessions. All data disappears when the process exits.
 
-## Current Graph Model
+## V1 Graph Model
 
 The graph contains four main node labels:
 
@@ -48,7 +49,22 @@ Chunks link to entities through `MENTIONS` and claims through `MAKES_CLAIM`. Cla
 
 Documents, chunks, entities, claims, and relationships all carry provenance properties. There are currently no explicit `Document` to `Chunk` relationships; ownership is represented through `document_id`.
 
-## Known Limitations
+## V2 Curated Model
+
+V2 uses separate labels and `schema_version: 2`, so it can be built and compared without changing v1. It adds `GraphSpace`, `SourceDocument`, `SourceVersion`, `SourceSegment`, `SourceChunk`, `EvidenceSpan`, `CanonicalEntity`, `Assertion`, `RelationType`, `Context`, and `ExtractionRun`.
+
+Semantic relationships are assertion nodes rather than dynamic relationship types:
+
+```text
+(Assertion)-[:SUBJECT]->(CanonicalEntity)
+(Assertion)-[:OBJECT]->(CanonicalEntity)
+(Assertion)-[:USES_RELATION]->(RelationType)
+(Assertion)-[:SUPPORTED_BY]->(Claim)
+```
+
+This retains taxonomy version, verification status, confidence, supporting claim, context, and evidence while keeping the graph contract predictable.
+
+## V1 Known Limitations
 
 - Entity uniqueness is based on generated `id`, not `canonical_name`, so equivalent entities from different chunks remain separate nodes.
 - Search does not currently use aliases, `mention_text`, full-text indexes, or vector indexes.

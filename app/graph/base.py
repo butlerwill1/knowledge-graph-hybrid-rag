@@ -46,6 +46,14 @@ class GraphStore(Protocol):
         """Return claims linked to the requested entities through ABOUT."""
         ...
 
+    def publish_v2(self, payload: dict) -> None:
+        """Idempotently publish one curated v2 graph payload."""
+        ...
+
+    def assertions_for_entities(self, entity_ids: list[str], limit: int = 10) -> list[str]:
+        """Return evidence-grounded v2 assertion summaries for canonical entities."""
+        ...
+
     def close(self) -> None:
         """Release backend resources."""
         ...

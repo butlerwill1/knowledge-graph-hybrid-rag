@@ -43,6 +43,15 @@ class Settings(BaseSettings):
     llm_input_cost_per_million: float | None = Field(default=None, alias="LLM_INPUT_COST_PER_MILLION")
     llm_output_cost_per_million: float | None = Field(default=None, alias="LLM_OUTPUT_COST_PER_MILLION")
     llm_cost_currency: str = Field(default="USD", alias="LLM_COST_CURRENCY")
+    pipeline_database_url: str = Field(default="sqlite:///data/pipeline.db", alias="PIPELINE_DATABASE_URL")
+    v2_default_graph: str = Field(default="default", alias="V2_DEFAULT_GRAPH")
+    v2_taxonomy_profiles: str = Field(default="core,research,simulation", alias="V2_TAXONOMY_PROFILES")
+    v2_scan_text_threshold: int = Field(default=50, ge=0, alias="V2_SCAN_TEXT_THRESHOLD")
+    v2_auto_publish_confidence: float = Field(default=0.7, ge=0.0, le=1.0, alias="V2_AUTO_PUBLISH_CONFIDENCE")
+    enable_llm_verification: bool = Field(default=False, alias="ENABLE_LLM_VERIFICATION")
+    llm_verifier_model: str | None = Field(default=None, alias="LLM_VERIFIER_MODEL")
+    llm_request_timeout_seconds: float = Field(default=180.0, gt=0, alias="LLM_REQUEST_TIMEOUT_SECONDS")
+    llm_max_attempts: int = Field(default=3, ge=1, le=10, alias="LLM_MAX_ATTEMPTS")
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -58,6 +67,8 @@ class Settings(BaseSettings):
             path.mkdir(parents=True, exist_ok=True)
         self.vector_store_path.parent.mkdir(parents=True, exist_ok=True)
         self.llm_usage_log_path.parent.mkdir(parents=True, exist_ok=True)
+        if self.pipeline_database_url.startswith("sqlite:///"):
+            Path(self.pipeline_database_url.removeprefix("sqlite:///")).parent.mkdir(parents=True, exist_ok=True)
 
     @property
     def llm_extraction_ready(self) -> bool:
