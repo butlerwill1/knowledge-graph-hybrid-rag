@@ -14,9 +14,11 @@ authors = [
 ]
 dependencies = [
   "beautifulsoup4>=4.12.3,<5",
+  "Markdown>=3.7,<4",
   "markdownify>=0.13.1,<0.14",
   "msal>=1.31.1,<2",
   "python-dotenv>=1.0.1,<2",
+  "PyYAML>=6.0.2,<7",
   "requests>=2.32.3,<3",
 ]
 
@@ -27,6 +29,9 @@ dev = [
 
 [project.scripts]
 onenote-export = "onenote_exporter.cli:main"
+chatgpt-export = "onenote_exporter.chatgpt_cli:main"
+chatgpt-index = "onenote_exporter.chatgpt_index_cli:main"
+knowledge-vault = "onenote_exporter.vault_cli:main"
 
 [tool.setuptools]
 package-dir = { "" = "src" }
