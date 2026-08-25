@@ -1,0 +1,43 @@
+[build-system]
+requires = ["setuptools>=69", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "onenote-knowledge-exporter"
+version = "0.1.0"
+description = "Export Microsoft OneNote notebooks into a portable markdown knowledge archive."
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "MIT" }
+authors = [
+  { name = "OpenAI Codex" }
+]
+dependencies = [
+  "beautifulsoup4>=4.12.3,<5",
+  "Markdown>=3.7,<4",
+  "markdownify>=0.13.1,<0.14",
+  "msal>=1.31.1,<2",
+  "python-dotenv>=1.0.1,<2",
+  "PyYAML>=6.0.2,<7",
+  "requests>=2.32.3,<3",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.3.2,<9",
+]
+
+[project.scripts]
+onenote-export = "onenote_exporter.cli:main"
+chatgpt-export = "onenote_exporter.chatgpt_cli:main"
+chatgpt-index = "onenote_exporter.chatgpt_index_cli:main"
+knowledge-vault = "onenote_exporter.vault_cli:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
